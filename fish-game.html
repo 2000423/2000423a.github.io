@@ -1,0 +1,661 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>🐟 大鱼吃小鱼 · 无尽进化</title>
+<link href="https://fonts.googleapis.com/css2?family=Titan+One&family=Nunito:wght@600;800;900&display=swap" rel="stylesheet">
+<style>
+    :root{
+        --deep:#04121f; --panel:rgba(6,28,44,.85);
+        --aqua:#3fe0d0; --blue:#2f9de0; --coral:#ff6b57; --gold:#ffc94d; --foam:#eaf6ff;
+    }
+    * { margin:0; padding:0; box-sizing:border-box; }
+    body {
+        overflow:hidden; background:var(--deep);
+        font-family:'Nunito',sans-serif;
+        cursor:default;               /* ✅ 显示系统鼠标 */
+        user-select:none;
+    }
+    canvas { display:block; }
+
+    /* ---- 鼠标跟随光环 ---- */
+    #cursor-ring{
+        position:fixed; left:0; top:0; width:44px; height:44px;
+        border:2px solid rgba(63,224,208,.65); border-radius:50%;
+        pointer-events:none; z-index:40; mix-blend-mode:screen;
+        box-shadow:0 0 18px rgba(63,224,208,.35), inset 0 0 10px rgba(63,224,208,.2);
+        transition:opacity .3s;
+    }
+
+    /* ---- HUD ---- */
+    #hud{ position:fixed; top:18px; left:18px; z-index:30; display:flex; flex-direction:column; gap:10px; pointer-events:none; }
+    .hud-panel{
+        background:var(--panel); border:2px solid rgba(63,224,208,.28);
+        border-radius:14px; padding:10px 16px 12px;
+        box-shadow:0 5px 0 rgba(0,0,0,.35);
+    }
+    .hud-label{ font-size:11px; font-weight:800; letter-spacing:2.5px; color:var(--aqua); }
+    #score{
+        font-family:'Titan One',cursive; font-size:36px; line-height:1.05;
+        color:var(--gold); text-shadow:0 3px 0 rgba(0,0,0,.4);
+    }
+    #score.bump{ animation:bump .3s ease; }
+    @keyframes bump{ 40%{ transform:scale(1.28) rotate(-3deg); } }
+    #best-line{ font-size:12px; font-weight:800; color:rgba(255,201,77,.85); margin-top:4px; }
+    #stage-name{
+        font-family:'Titan One',cursive; font-size:22px; line-height:1.2;
+        color:var(--aqua); text-shadow:0 2px 0 rgba(0,0,0,.4);
+    }
+    #evo-bar{
+        position:relative; width:190px; height:16px; margin-top:6px;
+        background:rgba(255,255,255,.12); border-radius:8px; overflow:hidden;
+    }
+    #evo-fill{
+        height:100%; width:4%; border-radius:8px;
+        background:linear-gradient(90deg,var(--gold),#ff8a70);
+        background-size:200% 100%; animation:shimmer 2.2s linear infinite;
+        transition:width .35s ease;
+    }
+    @keyframes shimmer{ to{ background-position:-200% 0; } }
+    #evo-text{
+        position:absolute; right:8px; top:50%; transform:translateY(-50%);
+        font-size:11px; font-weight:900; color:var(--foam); text-shadow:0 1px 2px rgba(0,0,0,.6);
+    }
+    #combo{
+        position:fixed; top:22px; left:50%; transform:translateX(-50%) scale(.5);
+        font-family:'Titan One',cursive; font-size:30px; color:var(--gold);
+        text-shadow:0 3px 0 #7a4a00, 0 6px 16px rgba(0,0,0,.5);
+        opacity:0; transition:all .25s cubic-bezier(.34,1.56,.64,1); z-index:30; pointer-events:none;
+    }
+    #combo.show{ opacity:1; transform:translateX(-50%) scale(1); }
+
+    #top-right{ position:fixed; top:18px; right:18px; z-index:70; display:flex; gap:10px; }
+    .icon-btn{
+        width:48px; height:48px; font-size:22px; border-radius:50%;
+        background:var(--panel); border:2px solid rgba(63,224,208,.28);
+        box-shadow:0 4px 0 rgba(0,0,0,.35); cursor:pointer; color:#fff;
+        transition:transform .15s;
+    }
+    .icon-btn:hover{ transform:scale(1.12) rotate(-8deg); }
+    .icon-btn:active{ transform:scale(.95); }
+
+    /* ---- 开始界面 ---- */
+    .overlay{
+        position:fixed; inset:0; z-index:50; display:flex; align-items:center;
+        background:linear-gradient(180deg, rgba(4,18,31,.45), rgba(4,18,31,.88));
+        transition:opacity .45s, visibility .45s;
+    }
+    .overlay.hidden{ opacity:0; visibility:hidden; pointer-events:none; }
+    #start-screen{ justify-content:flex-start; padding:9vh 8vw; overflow:hidden; }
+    .start-inner{ position:relative; z-index:2; display:flex; flex-direction:column; gap:26px; max-width:660px; }
+    .kicker{
+        font-size:13px; font-weight:900; letter-spacing:4px; color:var(--aqua);
+        display:flex; align-items:center; gap:12px;
+    }
+    .kicker::before{ content:''; width:34px; height:3px; background:var(--coral); border-radius:2px; }
+    h1.game-title{ display:flex; gap:4px; }
+    h1.game-title span{
+        font-size:clamp(46px, 8vw, 86px); font-weight:900; line-height:1;
+        text-shadow:0 5px 0 rgba(4,25,42,.9), 0 10px 30px rgba(0,0,0,.5);
+        animation:bob 2.6s ease-in-out infinite;
+    }
+    h1.game-title span:nth-child(odd){ color:var(--foam); }
+    h1.game-title span:nth-child(even){ color:var(--aqua); }
+    h1.game-title span:nth-child(3n){ color:var(--gold); animation-delay:-.9s; }
+    h1.game-title span:nth-child(4n){ color:var(--coral); animation-delay:-1.7s; }
+    @keyframes bob{ 0%,100%{ transform:translateY(0) rotate(-2deg);} 50%{ transform:translateY(-12px) rotate(2deg);} }
+    .tagline{ font-size:17px; font-weight:600; color:rgba(234,246,255,.85); line-height:1.7; }
+    .tagline b{ color:var(--gold); }
+    .hints{ display:flex; flex-wrap:wrap; gap:8px 22px; font-size:15px; font-weight:800; color:var(--foam); }
+    .hints span{ display:flex; align-items:center; gap:7px; }
+    .hints i{ font-style:normal; font-size:18px; }
+    .btn-row{ display:flex; align-items:center; gap:18px; margin-top:6px; }
+    .btn-big{
+        font-family:'Titan One',cursive; font-size:24px; letter-spacing:1px; color:#fff;
+        padding:16px 46px; border:none; border-radius:18px; cursor:pointer;
+        background:linear-gradient(180deg,#ff8a70,var(--coral));
+        box-shadow:0 7px 0 #b23c2e, 0 14px 30px rgba(255,107,87,.35);
+        transition:transform .15s, box-shadow .15s;
+    }
+    .btn-big:hover{ transform:translateY(-3px); box-shadow:0 10px 0 #b23c2e, 0 18px 36px rgba(255,107,87,.45); }
+    .btn-big:active{ transform:translateY(4px); box-shadow:0 2px 0 #b23c2e; }
+    .best-chip{ font-size:14px; font-weight:800; color:var(--gold); }
+    .best-chip small{ display:block; font-size:11px; letter-spacing:2px; color:rgba(255,201,77,.7); }
+    .deco-bubble{
+        position:absolute; bottom:-40px; border-radius:50%;
+        border:2px solid rgba(63,224,208,.35); background:rgba(63,224,208,.06);
+        animation:rise linear infinite; z-index:1;
+    }
+    @keyframes rise{ to{ transform:translateY(-115vh); } }
+</style>
+</head>
+<body>
+<canvas id="canvas"></canvas>
+<div id="cursor-ring"></div>
+
+<div id="hud">
+    <div class="hud-panel">
+        <div class="hud-label">得分 · SCORE</div>
+        <div id="score">0</div>
+        <div id="best-line">🏆 最高纪录 <span id="best-hud">0</span></div>
+    </div>
+    <div class="hud-panel">
+        <div class="hud-label">进化 · EVOLUTION</div>
+        <div id="stage-name">🐟 小鱼苗</div>
+        <div id="evo-bar"><div id="evo-fill"></div><span id="evo-text">→ 🐠 灯笼鱼</span></div>
+    </div>
+</div>
+<div id="combo">连击 ×2</div>
+
+<div id="top-right">
+    <button class="icon-btn" id="reset-btn" title="重新开始">↺</button>
+    <button class="icon-btn" id="sound-btn" title="音效开关">🔊</button>
+</div>
+
+<div id="start-screen" class="overlay">
+    <span class="deco-bubble" style="left:12%; width:22px; height:22px; animation-duration:9s;"></span>
+    <span class="deco-bubble" style="left:30%; width:12px; height:12px; animation-duration:7s; animation-delay:2s;"></span>
+    <span class="deco-bubble" style="left:55%; width:30px; height:30px; animation-duration:11s; animation-delay:1s;"></span>
+    <span class="deco-bubble" style="left:72%; width:16px; height:16px; animation-duration:8s; animation-delay:4s;"></span>
+    <span class="deco-bubble" style="left:88%; width:24px; height:24px; animation-duration:10s; animation-delay:3s;"></span>
+    <div class="start-inner">
+        <div class="kicker">FEED &amp; EVOLVE · 深海进化之旅</div>
+        <h1 class="game-title"><span>大</span><span>鱼</span><span>吃</span><span>小</span><span>鱼</span></h1>
+        <p class="tagline">移动鼠标潜入鱼群，吞下比你小的家伙，从一条小鱼苗一路进化成深海霸主。<br>放心大胆地游 —— <b>大鱼不会伤害你</b>，它们只是偶尔挡路而已。</p>
+        <div class="hints">
+            <span><i>🖱️</i> 移动鼠标游动</span>
+            <span><i>🟢</i> 绿圈 = 能吃</span>
+            <span><i>🌫️</i> 灰圈 = 暂时吃不了</span>
+            <span><i>🧬</i> 吃够就进化</span>
+            <span><i>⚡</i> 连击加分</span>
+        </div>
+        <div class="btn-row">
+            <button class="btn-big" id="start-btn">🎮 开始游戏</button>
+            <div class="best-chip"><small>最高纪录 BEST</small>🏆 <span id="best-start">0</span></div>
+        </div>
+    </div>
+</div>
+
+<script>
+const canvas = document.getElementById('canvas');
+const ctx = canvas.getContext('2d');
+let W, H;
+function resize(){ W = canvas.width = innerWidth; H = canvas.height = innerHeight; buildKelp(); }
+addEventListener('resize', resize);
+
+/* ================= 进化阶梯 ================= */
+const STAGES = [
+    { min: 18,  name: '小鱼苗', emoji: '🐟', color: ['#3fe0d0','#1f8fdd'] },
+    { min: 30,  name: '灯笼鱼', emoji: '🐠', color: ['#ffd166','#ff9f43'] },
+    { min: 45,  name: '飞鱼',   emoji: '🐡', color: ['#ff9ff3','#f368e0'] },
+    { min: 65,  name: '金枪鱼', emoji: '🐟', color: ['#74b9ff','#0984e3'] },
+    { min: 90,  name: '剑鱼',   emoji: '🗡️', color: ['#a29bfe','#6c5ce7'] },
+    { min: 120, name: '鲨鱼',   emoji: '🦈', color: ['#95afc0','#57606f'] },
+    { min: 160, name: '鲸鲨',   emoji: '🐋', color: ['#55efc4','#00b894'] },
+    { min: 210, name: '蓝鲸',   emoji: '🐳', color: ['#48dbfb','#0abde3'] },
+    { min: 280, name: '巨齿鲨', emoji: '🦈', color: ['#ff6b6b','#ee5a24'] },
+    { min: 380, name: '利维坦', emoji: '🐉', color: ['#feca57','#ff6b6b'] },
+];
+
+/* ================= 状态 ================= */
+let player = null, currentStage = STAGES[0];
+let fishes = [], bubbles = [], particles = [], popups = [], rings = [], announces = [];
+let kelps = [], schools = [], plankton = [];
+let score = 0, combo = 0, lastEatTime = 0, lastBump = 0, gameRunning = false;
+let mouseX = innerWidth/2, mouseY = innerHeight/2, ringX = mouseX, ringY = mouseY;
+let best = +localStorage.getItem('fishBest') || 0;
+let audioCtx = null, muted = false;
+
+const fishColors = [
+    ['#ff6b6b','#ee5a24'], ['#feca57','#ff9f43'], ['#48dbfb','#0abde3'],
+    ['#ff9ff3','#f368e0'], ['#55efc4','#00b894'], ['#a29bfe','#6c5ce7'],
+    ['#fd79a8','#e84393'], ['#fdcb6e','#f39c12'], ['#74b9ff','#0984e3'],
+    ['#00cec9','#00b894']
+];
+document.getElementById('best-start').textContent = best;
+document.getElementById('best-hud').textContent = best;
+
+/* ================= 音效 ================= */
+function ensureAudio(){ if(!audioCtx){ try{ audioCtx = new (window.AudioContext||window.webkitAudioContext)(); }catch(e){} } }
+function tone(type, f0, f1, dur, vol){
+    if(muted || !audioCtx) return;
+    const t = audioCtx.currentTime, o = audioCtx.createOscillator(), g = audioCtx.createGain();
+    o.type = type;
+    o.frequency.setValueAtTime(f0, t);
+    o.frequency.exponentialRampToValueAtTime(Math.max(f1,1), t+dur);
+    g.gain.setValueAtTime(vol, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t+dur);
+    o.connect(g).connect(audioCtx.destination);
+    o.start(t); o.stop(t+dur);
+}
+const sfxEat = c => tone('triangle', 420+c*70, 760+c*90, .14, .16);
+function sfxStage(){ [523,659,784].forEach((f,i)=> setTimeout(()=> tone('triangle', f, f*1.02, .2, .15), i*90)); }
+function sfxBump(){
+    const now = performance.now();
+    if(now - lastBump < 300) return;
+    lastBump = now;
+    tone('sine', 130, 70, .12, .1);
+}
+document.getElementById('sound-btn').onclick = e => {
+    muted = !muted; e.target.textContent = muted ? '🔇' : '🔊';
+};
+
+/* ================= 工具 ================= */
+function steer(cur, target, rate){
+    let d = target - cur;
+    while(d >  Math.PI) d -= Math.PI*2;
+    while(d < -Math.PI) d += Math.PI*2;
+    return cur + d * rate;
+}
+const clamp = (v,a,b) => Math.max(a, Math.min(b, v));
+
+/* ================= 实体 ================= */
+class Fish {
+    constructor(x, y, size, isPlayer = false){
+        this.x = x; this.y = y; this.size = size; this.isPlayer = isPlayer;
+        this.color = fishColors[Math.floor(Math.random()*fishColors.length)];
+        this.speed = isPlayer ? 0 : (1.2 + Math.random()*1.8) * (34/(size+24));
+        this.boost = 1;
+        this.direction = Math.random()*Math.PI*2;
+        this.turnSpeed = .02 + Math.random()*.03;
+        this.tailAngle = 0; this.tailSpeed = .1 + Math.random()*.05;
+        this.wobble = Math.random()*Math.PI*2;
+        this.eyeBlink = 0; this.blinkTimer = Math.random()*200;
+    }
+    update(){
+        if(this.isPlayer){
+            const dx = mouseX - this.x, dy = mouseY - this.y;
+            const dist = Math.hypot(dx, dy);
+            if(dist > 5){
+                const sp = Math.min(dist*.085, Math.min(7 + this.size*.02, 11));
+                this.x += dx/dist*sp; this.y += dy/dist*sp;
+                this.direction = Math.atan2(dy, dx);
+            }
+            this.x = clamp(this.x, 12, W-12); this.y = clamp(this.y, 12, H-12);
+            this.tailSpeed = .15 + Math.min(dist*.001, .12);
+        } else {
+            // AI：小鱼见到你就逃，大鱼悠闲散步（不再追捕你）
+            if(player && gameRunning){
+                const dx = player.x - this.x, dy = player.y - this.y, dist = Math.hypot(dx,dy);
+                if(player.size > this.size*1.15 && dist < 150){
+                    this.direction = steer(this.direction, Math.atan2(-dy,-dx), .07);
+                    this.boost = 1.8;
+                } else this.boost = 1;
+            } else this.boost = 1;
+
+            this.wobble += .02;
+            this.direction += Math.sin(this.wobble)*this.turnSpeed;
+            this.x += Math.cos(this.direction)*this.speed*this.boost;
+            this.y += Math.sin(this.direction)*this.speed*this.boost;
+            const m = 50;
+            if(this.x < m)   this.direction = steer(this.direction, 0, .1);
+            if(this.x > W-m) this.direction = steer(this.direction, Math.PI, .1);
+            if(this.y < m)   this.direction = steer(this.direction, Math.PI/2, .1);
+            if(this.y > H-m) this.direction = steer(this.direction, -Math.PI/2, .1);
+        }
+        this.tailAngle += this.tailSpeed;
+        if(--this.blinkTimer <= 0){ this.eyeBlink = 5; this.blinkTimer = 100 + Math.random()*200; }
+        if(this.eyeBlink > 0) this.eyeBlink--;
+    }
+    draw(){
+        ctx.save();
+        ctx.translate(this.x, this.y);
+        ctx.rotate(this.direction);
+        const s = this.size, wag = Math.sin(this.tailAngle)*.3;
+
+        const glow = ctx.createRadialGradient(0,0,0, 0,0, s*1.5);
+        glow.addColorStop(0, this.color[0]+'33'); glow.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = glow;
+        ctx.beginPath(); ctx.arc(0,0, Math.max(s*1.5,.1), 0, Math.PI*2); ctx.fill();
+
+        ctx.save(); ctx.translate(-s*.8, 0); ctx.rotate(wag);
+        ctx.fillStyle = this.color[1];
+        ctx.beginPath(); ctx.moveTo(0,0); ctx.lineTo(-s*.7,-s*.5); ctx.lineTo(-s*.7,s*.5); ctx.closePath(); ctx.fill();
+        ctx.restore();
+
+        const bg = ctx.createLinearGradient(0,-s*.6, 0, s*.6);
+        bg.addColorStop(0, this.color[0]); bg.addColorStop(1, this.color[1]);
+        ctx.fillStyle = bg;
+        ctx.beginPath(); ctx.ellipse(0,0, s, s*.6, 0, 0, Math.PI*2); ctx.fill();
+
+        ctx.fillStyle = this.color[1]+'aa';
+        ctx.beginPath(); ctx.moveTo(-s*.2,-s*.5);
+        ctx.quadraticCurveTo(s*.1,-s, s*.4,-s*.5); ctx.closePath(); ctx.fill();
+
+        const ex = s*.4, ey = -s*.1, er = Math.max(s*.18, .5);
+        ctx.fillStyle = '#fff';
+        ctx.beginPath(); ctx.arc(ex, ey, er, 0, Math.PI*2); ctx.fill();
+        if(this.eyeBlink <= 0){
+            ctx.fillStyle = '#111';
+            ctx.beginPath(); ctx.arc(ex+er*.2, ey, er*.5, 0, Math.PI*2); ctx.fill();
+            ctx.fillStyle = '#fff';
+            ctx.beginPath(); ctx.arc(ex+er*.3, ey-er*.2, er*.2, 0, Math.PI*2); ctx.fill();
+        } else {
+            ctx.strokeStyle = '#111'; ctx.lineWidth = 2;
+            ctx.beginPath(); ctx.moveTo(ex-er,ey); ctx.lineTo(ex+er,ey); ctx.stroke();
+        }
+        ctx.strokeStyle = this.color[1]; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(s*.7, s*.1, Math.max(s*.15,.5), 0, Math.PI*.8); ctx.stroke();
+        ctx.restore();
+    }
+}
+
+class Particle {
+    constructor(x,y,color){
+        this.x=x; this.y=y; this.color=color;
+        this.vx=(Math.random()-.5)*6; this.vy=(Math.random()-.5)*6;
+        this.life=1; this.decay=.02+Math.random()*.03; this.r=2+Math.random()*4;
+    }
+    update(){ this.x+=this.vx; this.y+=this.vy; this.vx*=.96; this.vy*=.96; this.life-=this.decay; }
+    draw(){
+        const r = Math.max(0, this.r*this.life);
+        if(r <= 0) return;
+        ctx.globalAlpha = Math.max(0, this.life);
+        ctx.fillStyle = this.color;
+        ctx.beginPath(); ctx.arc(this.x, this.y, r, 0, Math.PI*2); ctx.fill();
+        ctx.globalAlpha = 1;
+    }
+}
+
+class Popup {
+    constructor(x,y,text,color){ this.x=x; this.y=y; this.text=text; this.color=color; this.life=1; }
+    update(){ this.y -= 1.3; this.life -= .018; }
+    draw(){
+        if(this.life <= 0) return;
+        ctx.globalAlpha = Math.max(0, this.life);
+        ctx.font = `22px "Titan One","Nunito",sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.fillStyle = this.color;
+        ctx.shadowColor = 'rgba(0,0,0,.6)'; ctx.shadowBlur = 6;
+        ctx.fillText(this.text, this.x, this.y);
+        ctx.shadowBlur = 0; ctx.globalAlpha = 1;
+    }
+}
+
+class Announce {
+    constructor(text){ this.text = text; this.life = 1; }
+    update(){ this.life -= .008; }
+    draw(){
+        if(this.life <= 0) return;
+        const t = 1 - this.life;
+        const aIn = Math.min(1, t*8), aOut = Math.min(1, this.life*2.5);
+        ctx.globalAlpha = Math.max(0, Math.min(aIn, aOut));
+        const px = 46 + Math.max(0, .12 - t)*220;   // 弹入效果
+        ctx.font = `${px}px "Titan One","Nunito",sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.shadowColor = 'rgba(0,0,0,.7)'; ctx.shadowBlur = 14;
+        ctx.fillStyle = '#ffc94d';
+        ctx.fillText(this.text, W/2, H*.33);
+        ctx.shadowBlur = 0; ctx.globalAlpha = 1;
+    }
+}
+
+class Bubble {
+    constructor(){ this.reset(); this.y = Math.random()*H; }
+    reset(){
+        this.x = Math.random()*W; this.y = H+10;
+        this.r = 2+Math.random()*6; this.speed = .5+Math.random()*1.5;
+        this.wobble = Math.random()*Math.PI*2;
+    }
+    update(){
+        this.y -= this.speed; this.wobble += .03;
+        this.x += Math.sin(this.wobble)*.5;
+        if(this.y < -10) this.reset();
+    }
+    draw(){
+        ctx.strokeStyle = 'rgba(255,255,255,.2)'; ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.arc(this.x, this.y, Math.max(this.r,.1), 0, Math.PI*2);
+        ctx.stroke();
+        ctx.fillStyle = 'rgba(255,255,255,.05)'; ctx.fill();
+    }
+}
+
+/* ================= 环境 ================= */
+function buildKelp(){
+    kelps = [];
+    for(let i = 0; i < Math.max(6, W/110); i++){
+        kelps.push({
+            x: Math.random()*W, h: 70+Math.random()*130, w: 7+Math.random()*6,
+            phase: Math.random()*Math.PI*2, speed: .6+Math.random()*.8,
+            color: Math.random() < .5 ? 'rgba(23,110,90,.75)' : 'rgba(38,150,115,.55)'
+        });
+    }
+}
+function drawKelp(t){
+    for(const k of kelps){
+        const sway = Math.sin(t*k.speed + k.phase) * 22;
+        ctx.fillStyle = k.color;
+        ctx.beginPath();
+        ctx.moveTo(k.x - k.w/2, H);
+        ctx.quadraticCurveTo(k.x - k.w/2 + sway*.4, H - k.h*.55, k.x - k.w*.15 + sway, H - k.h);
+        ctx.lineTo(k.x + k.w*.15 + sway, H - k.h);
+        ctx.quadraticCurveTo(k.x + k.w/2 + sway*.4, H - k.h*.55, k.x + k.w/2, H);
+        ctx.closePath(); ctx.fill();
+    }
+}
+function drawSand(){
+    ctx.fillStyle = '#0d2f42';
+    ctx.beginPath();
+    ctx.moveTo(0, H); ctx.lineTo(0, H-26);
+    ctx.quadraticCurveTo(W*.25, H-48, W*.5, H-30);
+    ctx.quadraticCurveTo(W*.75, H-12, W, H-34);
+    ctx.lineTo(W, H); ctx.closePath(); ctx.fill();
+}
+function buildAmbient(){
+    schools = [];
+    for(let s = 0; s < 2; s++){
+        const school = { y: H*(.2+Math.random()*.4), speed: .4+Math.random()*.5, dir: s%2?1:-1, fish: [] };
+        for(let i = 0; i < 9; i++) school.fish.push({ ox: i*26+Math.random()*14, oy: (Math.random()-.5)*40, ph: Math.random()*Math.PI*2 });
+        schools.push(school);
+    }
+    plankton = [];
+    for(let i = 0; i < 45; i++) plankton.push({ x:Math.random()*W, y:Math.random()*H, r:.8+Math.random()*1.6, ph:Math.random()*Math.PI*2 });
+}
+function drawAmbient(t){
+    for(const p of plankton){
+        p.y -= .12; p.x += Math.sin(t+p.ph)*.15;
+        if(p.y < -5){ p.y = H+5; p.x = Math.random()*W; }
+        ctx.globalAlpha = .25 + Math.sin(t*2+p.ph)*.15;
+        ctx.fillStyle = '#9fd8e8';
+        ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI*2); ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = 'rgba(140,200,225,.14)';
+    for(const sc of schools){
+        const baseX = ((t*40*sc.speed*sc.dir) % (W+300)) - 150;
+        for(const f of sc.fish){
+            const x = sc.dir>0 ? baseX - f.ox : W - baseX + f.ox;
+            const y = sc.y + f.oy + Math.sin(t*2+f.ph)*6;
+            ctx.save(); ctx.translate(x, y); if(sc.dir<0) ctx.scale(-1,1);
+            ctx.beginPath(); ctx.ellipse(0,0,7,3,0,0,Math.PI*2);
+            ctx.moveTo(-6,0); ctx.lineTo(-11,-3.5); ctx.lineTo(-11,3.5); ctx.closePath(); ctx.fill();
+            ctx.restore();
+        }
+    }
+}
+function drawRays(t){
+    for(let i = 0; i < 5; i++){
+        const x = W*(.12 + i*.19) + Math.sin(t*.3+i)*30;
+        const g = ctx.createLinearGradient(x,0,x+80,H);
+        g.addColorStop(0,'rgba(120,220,255,.045)'); g.addColorStop(1,'rgba(0,0,0,0)');
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.moveTo(x,0); ctx.lineTo(x+45,0); ctx.lineTo(x+130,H); ctx.lineTo(x+70,H);
+        ctx.closePath(); ctx.fill();
+    }
+}
+function drawBackground(){
+    const g = ctx.createLinearGradient(0,0,0,H);
+    g.addColorStop(0,'#04121f'); g.addColorStop(.55,'#082438'); g.addColorStop(1,'#0d3a52');
+    ctx.fillStyle = g; ctx.fillRect(0,0,W,H);
+}
+
+/* ================= 游戏逻辑 ================= */
+function spawnFish(){
+    const ps = player && gameRunning ? player.size : 22;
+    let size;
+    const r = Math.random();
+    if(r < .55)      size = 8 + Math.random()*Math.min(ps*.75, 44);        // 口粮
+    else if(r < .85) size = ps*(.55 + Math.random()*.45);                  // 准口粮
+    else             size = Math.min(ps*(1.3 + Math.random()*1.1), ps+130);// 大块头路障
+    size = clamp(size, 8, 420);
+    const side = Math.floor(Math.random()*4); let x, y;
+    if(side===0){ x=-60; y=Math.random()*H; } else if(side===1){ x=W+60; y=Math.random()*H; }
+    else if(side===2){ x=Math.random()*W; y=-60; } else { x=Math.random()*W; y=H+60; }
+    fishes.push(new Fish(x, y, size));
+}
+
+function checkStage(){
+    let s = STAGES[0];
+    for(const st of STAGES) if(player.size >= st.min) s = st;
+    if(s !== currentStage){
+        currentStage = s;
+        player.color = s.color;
+        announces.push(new Announce(`进化 · ${s.emoji} ${s.name}！`));
+        for(let i = 0; i < 3; i++) rings.push({ x:player.x, y:player.y, r:player.size + i*12, life:1 });
+        for(let j = 0; j < 18; j++) particles.push(new Particle(player.x, player.y, s.color[0]));
+        sfxStage();
+    }
+}
+
+function checkCollisions(){
+    for(let i = fishes.length-1; i >= 0; i--){
+        const f = fishes[i];
+        const dist = Math.hypot(player.x-f.x, player.y-f.y);
+        if(dist < player.size*.75 + f.size*.6){
+            if(player.size > f.size*1.15){
+                // 吃掉！
+                const now = performance.now();
+                combo = (now - lastEatTime < 2000) ? combo+1 : 1;
+                lastEatTime = now;
+                const pts = Math.round(f.size * (1 + (combo-1)*.25));
+                score += pts;
+                if(score > best){ best = score; localStorage.setItem('fishBest', best); }
+                player.size += f.size * Math.max(.03, .11 - player.size*.00035); // 成长递减，永远有追求
+                popups.push(new Popup(f.x, f.y, '+'+pts, combo>1 ? '#ffc94d' : '#eaf6ff'));
+                rings.push({ x:player.x, y:player.y, r:player.size, life:1 });
+                for(let j = 0; j < 8; j++) particles.push(new Particle(f.x, f.y, f.color[0]));
+                sfxEat(combo);
+                fishes.splice(i,1); spawnFish();
+                checkStage(); updateUI();
+            } else if(f.size > player.size*1.15){
+                // ✅ 大鱼不吃你 —— 只是轻轻把你弹开
+                const nx = (player.x-f.x)/(dist||1), ny = (player.y-f.y)/(dist||1);
+                player.x += nx*2.5; player.y += ny*2.5;
+                sfxBump();
+            }
+        }
+    }
+}
+
+function updateUI(){
+    const el = document.getElementById('score');
+    el.textContent = score;
+    el.classList.remove('bump'); void el.offsetWidth; el.classList.add('bump');
+    document.getElementById('best-hud').textContent = best;
+
+    const idx = STAGES.indexOf(currentStage);
+    const next = STAGES[idx+1];
+    document.getElementById('stage-name').textContent = currentStage.emoji + ' ' + currentStage.name;
+    const fill = document.getElementById('evo-fill');
+    const txt = document.getElementById('evo-text');
+    if(next){
+        fill.style.width = clamp((player.size-currentStage.min)/(next.min-currentStage.min)*100, 4, 100) + '%';
+        txt.textContent = '→ ' + next.emoji + ' ' + next.name;
+    } else {
+        fill.style.width = '100%';
+        txt.textContent = 'MAX · 海洋霸主';
+    }
+}
+
+function startGame(){
+    ensureAudio();
+    player = new Fish(W/2, H/2, 18, true);
+    currentStage = STAGES[0];
+    player.color = currentStage.color;
+    score = 0; combo = 0; lastEatTime = 0;
+    particles = []; popups = []; rings = []; announces = [];
+    fishes = []; for(let i = 0; i < 26; i++) spawnFish();
+    gameRunning = true;
+    document.getElementById('start-screen').classList.add('hidden');
+    updateUI();
+}
+document.getElementById('start-btn').onclick = startGame;
+document.getElementById('reset-btn').onclick = startGame;
+
+/* ================= 输入 ================= */
+addEventListener('mousemove', e => { mouseX = e.clientX; mouseY = e.clientY; });
+addEventListener('touchmove', e => { e.preventDefault(); mouseX = e.touches[0].clientX; mouseY = e.touches[0].clientY; }, { passive:false });
+addEventListener('touchstart', e => { mouseX = e.touches[0].clientX; mouseY = e.touches[0].clientY; });
+
+/* ================= 主循环 ================= */
+const comboEl = document.getElementById('combo');
+const ringEl  = document.getElementById('cursor-ring');
+
+function loop(){
+    const t = performance.now()/1000;
+    drawBackground();
+    drawRays(t);
+    drawAmbient(t);
+    drawSand();
+    drawKelp(t);
+    bubbles.forEach(b => { b.update(); b.draw(); });
+    fishes.forEach(f => { f.update(); f.draw(); });
+
+    if(gameRunning){
+        player.update(); player.draw();
+        checkCollisions();
+        while(fishes.length < 26) spawnFish();
+
+        // 提示圈：绿 = 能吃，灰 = 暂时吃不了
+        for(const f of fishes){
+            const d = Math.hypot(player.x-f.x, player.y-f.y);
+            if(d < 220){
+                const canEat = player.size > f.size*1.15;
+                ctx.strokeStyle = canEat ? 'rgba(80,255,140,.3)' : 'rgba(170,190,210,.14)';
+                ctx.lineWidth = 2;
+                ctx.beginPath(); ctx.arc(f.x, f.y, Math.max(f.size+6,1), 0, Math.PI*2); ctx.stroke();
+            }
+        }
+        if(combo >= 2 && performance.now()-lastEatTime < 2000){
+            comboEl.textContent = '⚡ 连击 ×' + combo;
+            comboEl.classList.add('show');
+        } else comboEl.classList.remove('show');
+    } else {
+        comboEl.classList.remove('show');
+    }
+
+    // 特效层
+    particles = particles.filter(p => p.life > 0);
+    particles.forEach(p => { p.update(); p.draw(); });
+    popups = popups.filter(p => p.life > 0);
+    popups.forEach(p => { p.update(); p.draw(); });
+    announces = announces.filter(a => a.life > 0);
+    announces.forEach(a => { a.update(); a.draw(); });
+    rings = rings.filter(r => r.life > 0);
+    for(const r of rings){
+        r.r += 3.2; r.life -= .05;
+        ctx.globalAlpha = Math.max(0, r.life)*.7;
+        ctx.strokeStyle = '#3fe0d0'; ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.arc(r.x, r.y, Math.max(r.r,.1), 0, Math.PI*2); ctx.stroke();
+        ctx.globalAlpha = 1;
+    }
+
+    // 鼠标光环
+    ringX += (mouseX-ringX)*.2; ringY += (mouseY-ringY)*.2;
+    ringEl.style.transform = `translate(${ringX-22}px, ${ringY-22}px)`;
+    ringEl.style.opacity = gameRunning ? 1 : 0;
+
+    requestAnimationFrame(loop);
+}
+
+/* 启动：待机水族箱 */
+resize();
+buildAmbient();
+for(let i = 0; i < 26; i++) spawnFish();
+for(let i = 0; i < 30; i++) bubbles.push(new Bubble());
+loop();
+</script>
+</body>
+</html>
